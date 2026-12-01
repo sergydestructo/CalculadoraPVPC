@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Calcula cuánto pagarías al mes con la tarifa PVPC usando los precios de ESIOS.">
+    <title>Calculadora PVPC · Precio de la luz</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="fondo-decorativo" aria-hidden="true"></div>
+
+<header class="cabecera">
+    <div class="contenedor cabecera-contenido">
+        <a class="marca" href="/" aria-label="Inicio de la Calculadora PVPC">
+            <span class="logo" aria-hidden="true">⚡</span>
+            <span class="marca-texto">
+                <span class="marca-titulo">Calculadora PVPC</span>
+                <span class="marca-subtitulo">El precio regulado de la luz, claro</span>
+            </span>
+        </a>
+        <div id="estado-api" class="estado-api" title="Estado de la fuente de datos">
+            <span class="punto"></span>
+            <span id="estado-api-texto">Comprobando datos…</span>
+        </div>
+    </div>
+</header>
+
+<main class="contenedor principal">
+    <section class="panel formulario-panel" aria-labelledby="titulo-formulario">
+        <div class="panel-texto">
+            <p class="sobrelinea">Precio voluntario para el pequeño consumidor</p>
+            <h1 id="titulo-formulario">¿Cuánto pagarías con PVPC?</h1>
+            <p class="descripcion">
+                Introduce tu consumo mensual y calcularemos el coste con el precio medio del PVPC.
+                También verás cuánto habrías pagado con ese mismo consumo en los cinco meses anteriores.
+            </p>
+            <ul class="ventajas">
+                <li><span aria-hidden="true">✓</span> Datos horarios de ESIOS</li>
+                <li><span aria-hidden="true">✓</span> Histórico de 5 meses</li>
+                <li><span aria-hidden="true">✓</span> Sin registro</li>
+            </ul>
+        </div>
+
+        <form id="formulario" class="formulario" novalidate>
+            <div class="campo">
+                <label for="consumo">Consumo mensual</label>
+                <div class="entrada-con-unidad">
+                    <input id="consumo" name="consumo" type="number" inputmode="decimal"
+                           min="0.01" max="100000" step="0.01" placeholder="300" required
+                           aria-describedby="ayuda-consumo">
+                    <span class="unidad">kWh</span>
+                </div>
+                <p id="ayuda-consumo" class="ayuda">Puedes verlo en tu última factura.</p>
+            </div>
+
+            <div class="campo">
+                <label for="mes">Mes a calcular</label>
+                <input id="mes" name="mes" type="month" min="2014-01" required>
+                <p class="ayuda">Por defecto se usa el mes actual.</p>
+            </div>
+
+            <button id="boton-calcular" class="boton" type="submit">
+                <span class="boton-texto">Calcular PVPC</span>
+                <span class="boton-cargando" hidden>Calculando…</span>
+            </button>
+
+            <p id="error" class="mensaje-error" role="alert" hidden></p>
+        </form>
+    </section>
+
+    <p id="aviso-demo" class="aviso-demo" role="status" hidden>
+        <strong>Modo demo:</strong> no hay token de ESIOS configurado, así que se muestran precios simulados.
+        Consulta el README para conectar la API real.
+    </p>
+
+    <section id="resultados" class="resultados" aria-live="polite" hidden>
+        <article class="tarjeta resultado-principal">
+            <div class="resultado-cabecera">
+                <div>
+                    <p class="sobrelinea">Coste estimado · <span id="mes-resultado"></span></p>
+                    <p class="precio-grande" id="coste">—</p>
+                    <p class="detalle">
+                        Con <strong id="consumo-resultado">—</strong> kWh y un precio medio de
+                        <strong id="precio-medio">—</strong> €/kWh
+                    </p>
+                </div>
+                <span id="fuente" class="badge">—</span>
+            </div>
+            <div class="separador"></div>
+            <p class="nota">
+                El PVPC se estima con la media aritmética de los precios horarios del mes.
+                No incluye término de potencia, impuestos ni alquiler del contador.
+            </p>
+            <p id="aviso-resultado" class="aviso-resultado" role="status" hidden></p>
+        </article>
+
+        <article class="tarjeta">
+            <div class="titulo-seccion">
+                <div>
+                    <h2>Evolución de los últimos 6 meses</h2>
+                    <p>Mismo consumo, precio PVPC de cada mes</p>
+                </div>
+                <span class="leyenda"><span class="leyenda-actual"></span> Mes calculado</span>
+            </div>
+            <div id="grafico" class="grafico" role="img" aria-label="Gráfico de coste estimado por mes"></div>
+        </article>
+
+        <article class="tarjeta">
+            <div class="titulo-seccion">
+                <div>
+                    <h2>Detalle mensual</h2>
+                    <p>Precio medio y coste estimado con tu consumo</p>
+                </div>
+            </div>
+            <div class="tabla-contenedor">
+                <table>
+                    <thead>
+                    <tr>
+                        <th scope="col">Mes</th>
+                        <th scope="col">Precio medio</th>
+                        <th scope="col">Coste estimado</th>
+                        <th scope="col">Fuente</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tabla-resultados"></tbody>
+                </table>
+            </div>
+        </article>
+    </section>
+
+    <section class="tarjeta informacion" aria-labelledby="titulo-informacion">
+        <h2 id="titulo-informacion">¿Cómo se calcula?</h2>
+        <div class="pasos">
+            <div class="paso">
+                <span class="paso-numero">1</span>
+                <div>
+                    <h3>Consumo mensual</h3>
+                    <p>Se usa el total de kWh que introduces, sin depender de la potencia contratada.</p>
+                </div>
+            </div>
+            <div class="paso">
+                <span class="paso-numero">2</span>
+                <div>
+                    <h3>Precio medio PVPC</h3>
+                    <p>Se descargan los precios horarios del mes desde ESIOS y se calcula su media.</p>
+                </div>
+            </div>
+            <div class="paso">
+                <span class="paso-numero">3</span>
+                <div>
+                    <h3>Coste e histórico</h3>
+                    <p>Se multiplica el consumo por el precio medio y se repite en los 5 meses anteriores.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer class="pie">
+    <div class="contenedor pie-contenido">
+        <p>Calculadora PVPC · Datos de <a href="https://www.esios.ree.es" target="_blank" rel="noopener noreferrer">ESIOS</a></p>
+        <p>Estimación informativa, no sustituye a una factura oficial.</p>
+    </div>
+</footer>
+
+<noscript>
+    <p class="aviso-demo">Esta calculadora necesita JavaScript para funcionar.</p>
+</noscript>
+
+<script src="/app.js"></script>
+</body>
+</html>

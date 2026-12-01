@@ -1,0 +1,33 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: calculadora-pvpc
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:sqlite:${PVPC_DB_PATH:pvpc.db}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1
+      pool-name: sqlite-pool
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      encoding: UTF-8
+  jackson:
+    default-property-inclusion: non_null
+
+esios:
+  api:
+    base-url: https://api.esios.ree.es
+    token: ${ESIOS_API_TOKEN:}
+    geo-id: 8741
+    timeout-ms: 12000
+    demo-fallback: true
+
+logging:
+  level:
+    com.sergio.calculadorapvpc: INFO
