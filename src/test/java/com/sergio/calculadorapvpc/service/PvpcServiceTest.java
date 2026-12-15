@@ -1,10 +1,12 @@
 package com.sergio.calculadorapvpc.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.sergio.calculadorapvpc.client.EsiosClient;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -85,5 +88,41 @@ class PvpcServiceTest {
                 () -> service.obtenerResumen(YearMonth.of(2027, 1)));
 
         assertEquals("No se pueden calcular meses futuros.", excepcion.getMessage());
+    }
+
+    @Test
+    void obtienePreciosDemoParaUnRangoQueCruzaDeMes() {
+        EsiosProperties properties = new EsiosProperties(
+                "https://api.esios.ree.es", "", 8741L, 1000, true);
+        PvpcService service = new PvpcService(repository, esiosClient, demoPriceGenerator, properties, RELOJ);
+        YearMonth enero = YearMonth.of(2026, 1);
+        YearMonth febrero = YearMonth.of(2026, 2);
+
+        when(repository.buscarMes(8741L, enero, MADRID)).thenReturn(List.of());
+        when(repository.buscarMes(8741L, febrero, MADRID)).thenReturn(List.of());
+
+        Map<Instant, PrecioPvpc> precios = service.obtenerPrecios(
+                Instant.parse("2026-01-31T22:00:00Z"),
+                Instant.parse("2026-02-01T01:00:00Z"));
+
+        assertEquals(3, precios.size());
+        assertTrue(precios.values().stream().allMatch(precio -> "DEMO".equals(precio.fuente())));
+        assertTrue(precios.containsKey(Instant.parse("2026-01-31T22:00:00Z")));
+        assertTrue(precios.containsKey(Instant.parse("2026-02-01T00:00:00Z")));
+        assertTrue(!precios.containsKey(Instant.parse("2026-02-01T01:00:00Z")));
+    }
+
+    @Test
+    void omiteLosMesesFuturosAlPedirUnRango() {
+        EsiosProperties properties = new EsiosProperties(
+                "https://api.esios.ree.es", "", 8741L, 1000, true);
+        PvpcService service = new PvpcService(repository, esiosClient, demoPriceGenerator, properties, RELOJ);
+
+        Map<Instant, PrecioPvpc> precios = service.obtenerPrecios(
+                Instant.parse("2027-01-01T00:00:00Z"),
+                Instant.parse("2027-01-02T00:00:00Z"));
+
+        assertTrue(precios.isEmpty());
+        verifyNoInteractions(repository, esiosClient);
     }
 }

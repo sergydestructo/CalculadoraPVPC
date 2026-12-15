@@ -7,6 +7,7 @@ Los precios se obtienen de la API pública de **ESIOS** (Red Eléctrica de Espa�
 ## Funcionalidades
 
 - Cálculo del coste mensual a partir de los kWh introducidos por el usuario.
+- Cálculo del coste con un **CSV de consumo horario**: cada tramo se cobra a su precio PVPC real.
 - Precio medio PVPC del mes calculado como media aritmética de los precios horarios.
 - Histórico de los **5 meses anteriores** aplicando el mismo consumo.
 - Gráfico y tabla comparativa de los últimos 6 meses.
@@ -112,6 +113,41 @@ Si el precio medio de un mes es `0,1200 €/kWh` y el consumo es `300 kWh`:
 300 × 0,1200 = 36,00 €
 ```
 
+## Calcular con un CSV horario
+
+Además del cálculo mensual con consumo manual, la interfaz permite subir un CSV con el
+consumo hora a hora. En este modo cada tramo se cobra con el precio PVPC de su propia hora,
+no con la media del mes, y además del total se muestra el resumen diario y el detalle de
+cada tramo.
+
+Formato esperado (la cabecera es opcional):
+
+```csv
+fecha_hora,consumo_kwh
+2026-01-01T00:00:00+01:00,0.21
+2026-01-01T01:00:00+01:00,0.16
+```
+
+El parser está pensado para archivos reales y admite:
+
+- coma, punto y coma o tabulador como separador de columnas;
+- coma o punto decimal, incluidos valores con miles (`1.234,5`);
+- BOM UTF-8, líneas vacías y comentarios que empiezan por `#`;
+- archivos con cabecera o sin ella, y nombres de columna en español o en inglés
+  (`fecha`/`datetime`, `consumo`/`consumption`);
+- fechas ISO con zona (`2026-01-01T00:00:00+01:00`), ISO local
+  (`2026-01-01 00:00:00`, `2026-01-01T00:00`) o `dd/MM/yyyy HH:mm`; si no traen zona se
+  interpretan como hora de Madrid;
+- cualquier periodo: no hace falta que empiece el día 1 a las 00:00 ni que sea un mes
+  completo. Puede cruzar meses, hasta un máximo de 366 días y 10 000 filas.
+
+Los minutos se redondean a la hora en punto, porque los precios PVPC son horarios. Si el
+archivo repite una misma hora (por ejemplo, las horas locales repetidas en el cambio de
+hora de octubre) los consumos se suman; si una hora local no existe (cambio de marzo), se
+asigna a la hora siguiente. Las horas sin precio (horas futuras del mes en curso o huecos
+de ESIOS) se muestran como «sin precio» y no se incluyen en el total, que se calcula con
+el consumo que sí tiene precio.
+
 ## API REST
 
 ### Calcular PVPC
@@ -148,6 +184,62 @@ Respuesta de ejemplo:
 ```
 
 El array `historico` contiene 5 elementos, del mes más antiguo al más reciente.
+
+### Calcular con un CSV horario
+
+```http
+POST /api/calcular-csv
+Content-Type: multipart/form-data
+
+archivo=@consumo-ejemplo-enero-2026.csv
+```
+
+El archivo se envía en el campo `archivo` (máximo 5 MB, extensión `.csv` o `.txt`).
+Respuesta resumida:
+
+```json
+{
+  "archivo": "consumo-ejemplo-enero-2026.csv",
+  "desde": "jue 1 ene 2026, 00:00",
+  "hasta": "sáb 31 ene 2026, 23:00",
+  "periodo": "jue 1 ene 2026, 00:00 — sáb 31 ene 2026, 23:00",
+  "consumoTotalKwh": 349.95,
+  "costeTotalEur": 55.61,
+  "precioMedioEurKwh": 0.15891,
+  "horas": 744,
+  "horasConPrecio": 744,
+  "horasSinPrecio": 0,
+  "fuente": "ESIOS",
+  "tramos": [
+    {
+      "fechaHora": "2026-01-01T00:00:00+01:00",
+      "etiqueta": "jue 1 ene 2026, 00:00",
+      "consumoKwh": 0.21,
+      "precioEurKwh": 0.12345,
+      "costeEur": 0.0259,
+      "fuente": "ESIOS"
+    }
+  ],
+  "dias": [
+    {
+      "fecha": "2026-01-01",
+      "etiqueta": "1 ene 2026",
+      "consumoKwh": 7.4,
+      "costeEur": 1.52,
+      "precioMedioEurKwh": 0.20541,
+      "horas": 24,
+      "horasConPrecio": 24
+    }
+  ]
+}
+```
+
+`fuente` puede ser `ESIOS`, `DEMO`, `MIXTA` (conviven precios reales y simulados) o
+`SIN DATOS`. Los valores del ejemplo son ilustrativos salvo el consumo total, que
+corresponde al CSV de ejemplo incluido en el repositorio.
+
+Si el CSV no se puede interpretar, la API responde `400` con un mensaje que indica las
+líneas problemáticas.
 
 ### Estado de la fuente de datos
 
@@ -224,14 +316,24 @@ Se cubren:
 - generación determinista de precios demo,
 - cálculo del coste y del histórico de 5 meses,
 - caché y fallback a modo demo,
-- validación de meses futuros y consumos no válidos.
+- validación de meses futuros y consumos no válidos,
+- parseo de CSV: separadores, decimales, BOM, cabecera, fechas con y sin zona, rangos
+  parciales, horas repetidas y errores por línea,
+- cálculo hora a hora con precios por tramo y tratamiento de horas sin precio.
 
 ## Limitaciones
 
 - El cálculo usa el **precio medio** del mes, no un perfil horario de consumo real. Un consumidor que concentre el consumo en horas caras pagará más que la estimación.
-- No se incluye el **término de potencia**, impuestos, alquiler del contador ni otros cargos fijos.
+- En el modo CSV el cálculo sí es hora a hora, pero las horas sin precio PVPC disponible (futuras o con huecos) no se incluyen en el total y se informan por separado.
+- El resultado actual calcula el coste de la **energía consumida**; no es todavía el importe final de una factura. No incluye el **término de potencia**, impuestos, alquiler del contador ni otros cargos fijos.
 - El PVPC puede tener precios negativos en algunas horas; la media mensual puede verse afectada por ellos.
 - La disponibilidad de los datos depende de ESIOS y de que el token sea válido.
+
+## Trabajo pendiente
+
+- Implementar el cálculo de la **factura resultante completa**, además del coste de la energía consumida que calcula actualmente la aplicación.
+- Para ello habrá que incorporar los demás conceptos de la factura —por ejemplo, potencia contratada, impuestos, alquiler del contador y otros cargos aplicables— y aplicar las condiciones vigentes para el periodo facturado.
+- Hasta que se implemente esta funcionalidad, los importes mostrados son una estimación del coste de la energía y no deben interpretarse como el total de una factura eléctrica.
 
 ## Licencia
 

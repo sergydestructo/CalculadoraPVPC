@@ -2,7 +2,9 @@ package com.sergio.calculadorapvpc.web;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
@@ -14,6 +16,10 @@ public final class Formato {
     private static final Locale LOCALE_ES = Locale.forLanguageTag("es-ES");
     private static final DateTimeFormatter FORMATO_MES =
             DateTimeFormatter.ofPattern("MMM yyyy", LOCALE_ES);
+    private static final DateTimeFormatter FORMATO_DIA =
+            DateTimeFormatter.ofPattern("d MMM yyyy", LOCALE_ES);
+    private static final DateTimeFormatter FORMATO_DIA_HORA =
+            DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", LOCALE_ES);
 
     private Formato() {
     }
@@ -24,6 +30,14 @@ public final class Formato {
             return texto;
         }
         return texto.substring(0, 1).toUpperCase(LOCALE_ES) + texto.substring(1);
+    }
+
+    public static String etiquetaDia(LocalDate dia) {
+        return dia.format(FORMATO_DIA);
+    }
+
+    public static String etiquetaDiaHora(ZonedDateTime instante) {
+        return instante.format(FORMATO_DIA_HORA);
     }
 
     public static double redondear(double valor, int decimales) {

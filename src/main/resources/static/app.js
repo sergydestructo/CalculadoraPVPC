@@ -15,6 +15,22 @@
     const grafico = document.getElementById("grafico");
     const tabla = document.getElementById("tabla-resultados");
 
+    const formularioCsv = document.getElementById("formulario-csv");
+    const archivoInput = document.getElementById("archivo-csv");
+    const zonaArchivo = document.getElementById("zona-archivo");
+    const archivoTexto = document.getElementById("archivo-csv-texto");
+    const botonCsv = document.getElementById("boton-csv");
+    const botonCsvTexto = botonCsv.querySelector(".boton-texto");
+    const botonCsvCargando = botonCsv.querySelector(".boton-cargando");
+    const errorCsv = document.getElementById("error-csv");
+    const resultadosCsv = document.getElementById("resultados-csv");
+    const tablaDias = document.getElementById("csv-tabla-dias");
+    const tablaTramos = document.getElementById("csv-tabla-tramos");
+
+    const MAX_TRAMOS_VISIBLES = 2000;
+    const TAMANO_MAXIMO_BYTES = 5 * 1024 * 1024;
+    let archivoSeleccionado = null;
+
     const formatoEur = new Intl.NumberFormat("es-ES", {
         style: "currency",
         currency: "EUR",
@@ -29,6 +45,21 @@
 
     const formatoConsumo = new Intl.NumberFormat("es-ES", {
         maximumFractionDigits: 2
+    });
+
+    const formatoPrecioHora = new Intl.NumberFormat("es-ES", {
+        minimumFractionDigits: 5,
+        maximumFractionDigits: 5
+    });
+
+    const formatoConsumoHora = new Intl.NumberFormat("es-ES", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 3
+    });
+
+    const formatoCosteHora = new Intl.NumberFormat("es-ES", {
+        minimumFractionDigits: 4,
+        maximumFractionDigits: 4
     });
 
     function mesActual() {
@@ -184,6 +215,257 @@
         resultados.hidden = false;
         resultados.scrollIntoView({behavior: "smooth", block: "start"});
     }
+
+    function crearBadgeFuente(fuente) {
+        const normalizada = String(fuente || "").toUpperCase();
+        const badge = document.createElement("span");
+        let texto = "Sin precio";
+        let clase = " demo";
+        if (normalizada === "ESIOS") {
+            texto = "ESIOS";
+            clase = "";
+        } else if (normalizada === "DEMO") {
+            texto = "DEMO";
+        } else if (normalizada === "MIXTA") {
+            texto = "Mixta";
+            clase = " mixta";
+        }
+        badge.className = "badge" + clase;
+        badge.textContent = texto;
+        return badge;
+    }
+
+    function crearCelda(texto) {
+        const celda = document.createElement("td");
+        celda.textContent = texto;
+        return celda;
+    }
+
+    function mostrarErrorCsv(mensaje) {
+        errorCsv.textContent = mensaje;
+        errorCsv.hidden = false;
+    }
+
+    function ocultarErrorCsv() {
+        errorCsv.hidden = true;
+        errorCsv.textContent = "";
+    }
+
+    function bloquearCsv(bloqueado) {
+        botonCsv.disabled = bloqueado;
+        botonCsvTexto.hidden = bloqueado;
+        botonCsvCargando.hidden = !bloqueado;
+        formularioCsv.setAttribute("aria-busy", String(bloqueado));
+    }
+
+    function describirArchivo(archivo) {
+        if (!archivo) {
+            return "Arrastra el CSV aquí o pulsa para elegirlo";
+        }
+        const kilobytes = archivo.size / 1024;
+        const tamano = kilobytes >= 1024
+            ? `${(kilobytes / 1024).toFixed(1)} MB`
+            : `${Math.max(0.1, kilobytes).toFixed(1)} KB`;
+        return `${archivo.name} · ${tamano}`;
+    }
+
+    function seleccionarArchivo(archivo) {
+        archivoSeleccionado = archivo || null;
+        archivoTexto.textContent = describirArchivo(archivoSeleccionado);
+        zonaArchivo.classList.toggle("con-archivo", Boolean(archivoSeleccionado));
+        ocultarErrorCsv();
+    }
+
+    function pintarDias(dias) {
+        tablaDias.replaceChildren();
+        const fragmento = document.createDocumentFragment();
+
+        dias.forEach((dia) => {
+            const fila = document.createElement("tr");
+            fila.append(
+                crearCelda(dia.etiqueta),
+                crearCelda(`${formatoConsumo.format(dia.consumoKwh)} kWh`),
+                crearCelda(`${formatoPrecioHora.format(dia.precioMedioEurKwh)} €/kWh`),
+                crearCelda(formatoEur.format(dia.costeEur)),
+                crearCelda(`${dia.horasConPrecio} / ${dia.horas}`)
+            );
+            fragmento.appendChild(fila);
+        });
+
+        tablaDias.appendChild(fragmento);
+    }
+
+    function pintarTramos(tramos, total) {
+        tablaTramos.replaceChildren();
+        const visibles = tramos.slice(0, MAX_TRAMOS_VISIBLES);
+        const fragmento = document.createDocumentFragment();
+
+        visibles.forEach((tramo) => {
+            const fila = document.createElement("tr");
+            const sinPrecio = tramo.precioEurKwh === null || tramo.precioEurKwh === undefined;
+            if (sinPrecio) {
+                fila.className = "sin-precio";
+            }
+
+            const precio = sinPrecio ? "—" : `${formatoPrecioHora.format(tramo.precioEurKwh)} €/kWh`;
+            const coste = tramo.costeEur === null || tramo.costeEur === undefined
+                ? "—"
+                : `${formatoCosteHora.format(tramo.costeEur)} €`;
+
+            const celdaFuente = document.createElement("td");
+            if (tramo.fuente) {
+                celdaFuente.appendChild(crearBadgeFuente(tramo.fuente));
+            } else {
+                celdaFuente.textContent = "—";
+            }
+
+            fila.append(
+                crearCelda(tramo.etiqueta),
+                crearCelda(`${formatoConsumoHora.format(tramo.consumoKwh)} kWh`),
+                crearCelda(precio),
+                crearCelda(coste),
+                celdaFuente
+            );
+            fragmento.appendChild(fila);
+        });
+
+        tablaTramos.appendChild(fragmento);
+
+        const nota = document.getElementById("csv-detalle-nota");
+        if (total > visibles.length) {
+            nota.textContent = `Mostrando ${visibles.length} de ${total} tramos`;
+            nota.hidden = false;
+        } else {
+            nota.hidden = true;
+            nota.textContent = "";
+        }
+    }
+
+    function pintarCsv(datos) {
+        document.getElementById("csv-archivo").textContent = datos.archivo;
+        document.getElementById("csv-coste").textContent = formatoEur.format(datos.costeTotalEur);
+        document.getElementById("csv-consumo").textContent = formatoConsumo.format(datos.consumoTotalKwh);
+        document.getElementById("csv-horas").textContent = String(datos.horas);
+        document.getElementById("csv-precio-medio").textContent = formatoPrecioHora.format(datos.precioMedioEurKwh);
+
+        const badge = document.getElementById("csv-fuente");
+        const normalizada = String(datos.fuente || "").toUpperCase();
+        badge.textContent = normalizada === "ESIOS"
+            ? "Datos ESIOS"
+            : normalizada === "MIXTA"
+                ? "Datos mixtos"
+                : normalizada === "DEMO"
+                    ? "Datos demo"
+                    : "Sin precios";
+        badge.className = "badge" + (normalizada === "ESIOS" ? "" : normalizada === "MIXTA" ? " mixta" : " demo");
+
+        document.getElementById("csv-periodo").textContent =
+            `Periodo: ${datos.desde} — ${datos.hasta} · ` +
+            `${datos.horasConPrecio} de ${datos.horas} tramos con precio PVPC.`;
+
+        const avisos = [];
+        if (normalizada === "DEMO" || normalizada === "MIXTA") {
+            avisos.push("Algunos tramos usan precios simulados porque ESIOS no estaba disponible o no hay token configurado.");
+        }
+        if (datos.horasSinPrecio > 0) {
+            avisos.push(
+                `${datos.horasSinPrecio} ${datos.horasSinPrecio === 1 ? "hora no tiene" : "horas no tienen"} ` +
+                "precio PVPC disponible y no se incluyen en el total."
+            );
+        }
+        const aviso = document.getElementById("csv-aviso");
+        aviso.textContent = avisos.join(" ");
+        aviso.hidden = avisos.length === 0;
+
+        pintarDias(datos.dias);
+        pintarTramos(datos.tramos, datos.horas);
+
+        resultadosCsv.hidden = false;
+        resultadosCsv.scrollIntoView({behavior: "smooth", block: "start"});
+    }
+
+    formularioCsv.addEventListener("submit", async (evento) => {
+        evento.preventDefault();
+        ocultarErrorCsv();
+
+        const archivo = archivoSeleccionado || (archivoInput.files && archivoInput.files[0]);
+        if (!archivo) {
+            mostrarErrorCsv("Selecciona un archivo CSV con tu consumo horario.");
+            return;
+        }
+        if (!/\.(csv|txt)$/i.test(archivo.name || "")) {
+            mostrarErrorCsv("El archivo debe tener extensión .csv.");
+            return;
+        }
+        if (archivo.size === 0) {
+            mostrarErrorCsv("El archivo está vacío.");
+            return;
+        }
+        if (archivo.size > TAMANO_MAXIMO_BYTES) {
+            mostrarErrorCsv("El archivo supera el tamaño máximo de 5 MB.");
+            return;
+        }
+
+        bloquearCsv(true);
+
+        try {
+            const cuerpo = new FormData();
+            cuerpo.append("archivo", archivo, archivo.name);
+
+            const respuesta = await fetch("/api/calcular-csv", {
+                method: "POST",
+                body: cuerpo,
+                headers: {Accept: "application/json"}
+            });
+
+            if (!respuesta.ok) {
+                let mensaje = "No se pudo calcular el coste del CSV.";
+                try {
+                    const errorApi = await respuesta.json();
+                    if (errorApi && errorApi.mensaje) {
+                        mensaje = errorApi.mensaje;
+                    }
+                } catch (ignorado) {
+                    // La respuesta no era JSON; se mantiene el mensaje genérico.
+                }
+                throw new Error(mensaje);
+            }
+
+            pintarCsv(await respuesta.json());
+        } catch (excepcion) {
+            mostrarErrorCsv(excepcion.message || "No se pudo conectar con el servidor.");
+        } finally {
+            bloquearCsv(false);
+        }
+    });
+
+    archivoInput.addEventListener("change", () => {
+        seleccionarArchivo(archivoInput.files && archivoInput.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach((nombreEvento) => {
+        zonaArchivo.addEventListener(nombreEvento, (evento) => {
+            evento.preventDefault();
+            zonaArchivo.classList.add("arrastrando");
+        });
+    });
+
+    ["dragleave", "dragend"].forEach((nombreEvento) => {
+        zonaArchivo.addEventListener(nombreEvento, () => {
+            zonaArchivo.classList.remove("arrastrando");
+        });
+    });
+
+    zonaArchivo.addEventListener("drop", (evento) => {
+        evento.preventDefault();
+        zonaArchivo.classList.remove("arrastrando");
+        const archivo = evento.dataTransfer && evento.dataTransfer.files
+            ? evento.dataTransfer.files[0]
+            : null;
+        if (archivo) {
+            seleccionarArchivo(archivo);
+        }
+    });
 
     formulario.addEventListener("submit", async (evento) => {
         evento.preventDefault();

@@ -10,11 +10,14 @@ import com.sergio.calculadorapvpc.exception.ServicioPvpcNoDisponibleException;
 import com.sergio.calculadorapvpc.repository.PvpcPrecioRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -57,12 +60,50 @@ public class PvpcService {
 
     public ResumenMensual obtenerResumen(YearMonth mes) {
         validarMes(mes);
+        return resumen(mes, cargarPreciosMes(mes));
+    }
 
+    /**
+     * Devuelve los precios horarios disponibles en un rango de instantes.
+     *
+     * <p>Se usa para calcular el coste de un consumo horario: el rango puede empezar y
+     * terminar en cualquier momento y cruzar varios meses. Los meses futuros o anteriores
+     * a la serie histórica de ESIOS simplemente se omiten, de forma que las horas sin
+     * precio se puedan informar al usuario en vez de romper el cálculo.</p>
+     */
+    public Map<Instant, PrecioPvpc> obtenerPrecios(Instant desde, Instant hasta) {
+        if (desde == null || hasta == null || !hasta.isAfter(desde)) {
+            return Map.of();
+        }
+
+        YearMonth primerMes = YearMonth.from(desde.atZone(ZONA_MADRID));
+        YearMonth ultimoMes = YearMonth.from(hasta.minusNanos(1).atZone(ZONA_MADRID));
+        YearMonth mesActual = YearMonth.now(clock);
+
+        Map<Instant, PrecioPvpc> precios = new TreeMap<>();
+        for (YearMonth mes = primerMes; !mes.isAfter(ultimoMes); mes = mes.plusMonths(1)) {
+            if (mes.isBefore(PRIMER_MES_DISPONIBLE) || mes.isAfter(mesActual)) {
+                continue;
+            }
+            try {
+                for (PrecioPvpc precio : cargarPreciosMes(mes)) {
+                    if (!precio.instante().isBefore(desde) && precio.instante().isBefore(hasta)) {
+                        precios.put(precio.instante(), precio);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                log.warn("No se pudieron obtener los precios de {}: {}", mes, ex.getMessage());
+            }
+        }
+        return precios;
+    }
+
+    private List<PrecioPvpc> cargarPreciosMes(YearMonth mes) {
         List<PrecioPvpc> cacheados = repository.buscarMes(properties.geoId(), mes, ZONA_MADRID);
         boolean mesActual = mes.equals(YearMonth.now(clock));
 
         if (!mesActual && cacheCompleta(mes, cacheados)) {
-            return resumen(mes, cacheados);
+            return cacheados;
         }
 
         if (properties.tokenConfigurado()) {
@@ -70,7 +111,7 @@ public class PvpcService {
                 List<PrecioPvpc> remotos = esiosClient.obtenerPreciosMes(mes);
                 if (!remotos.isEmpty()) {
                     repository.guardarTodos(properties.geoId(), remotos);
-                    return resumen(mes, remotos);
+                    return remotos;
                 }
                 log.warn("ESIOS no devolvió precios para {}", mes);
             } catch (RuntimeException ex) {
@@ -79,7 +120,7 @@ public class PvpcService {
         }
 
         if (!cacheados.isEmpty()) {
-            return resumen(mes, cacheados);
+            return cacheados;
         }
 
         if (!properties.demoFallback()) {
@@ -88,7 +129,7 @@ public class PvpcService {
         }
 
         log.info("Generando precios DEMO para {}", mes);
-        return resumen(mes, demoPriceGenerator.generar(mes, clock));
+        return demoPriceGenerator.generar(mes, clock);
     }
 
     private void validarMes(YearMonth mes) {

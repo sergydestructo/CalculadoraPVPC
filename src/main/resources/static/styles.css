@@ -190,6 +190,13 @@ a {
     letter-spacing: -0.035em;
 }
 
+.panel-texto h2 {
+    margin: 0 0 14px;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+}
+
 .descripcion {
     margin: 0;
     max-width: 56ch;
@@ -302,6 +309,81 @@ input:focus-visible {
 .ayuda {
     margin: 0;
     font-size: 0.76rem;
+    color: var(--texto-suave);
+}
+
+.ayuda code,
+.zona-archivo code {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #eaf3f1;
+    font-size: 0.74rem;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--verde-800);
+}
+
+/* Selector de archivo CSV */
+.archivo-csv {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.zona-archivo {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 20px 18px;
+    border: 2px dashed #c9dad6;
+    border-radius: 12px;
+    background: var(--blanco);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zona-archivo:hover {
+    border-color: var(--verde-500);
+    background: #f4fbf9;
+}
+
+.zona-archivo.arrastrando {
+    border-color: var(--verde-500);
+    background: var(--verde-100);
+    box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.16);
+}
+
+.zona-archivo.con-archivo {
+    border-style: solid;
+    border-color: var(--verde-500);
+    background: #f0fdfa;
+}
+
+.zona-archivo:focus-within {
+    border-color: var(--verde-500);
+    box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.18);
+}
+
+.zona-archivo-icono {
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.zona-archivo-texto {
+    font-size: 0.9rem;
+    font-weight: 650;
+    color: var(--verde-900);
+    overflow-wrap: anywhere;
+}
+
+.zona-archivo-ayuda {
+    font-size: 0.74rem;
     color: var(--texto-suave);
 }
 
@@ -467,6 +549,10 @@ input:focus-visible {
     background: var(--ambar-500);
 }
 
+.badge.mixta::before {
+    background: linear-gradient(135deg, var(--verde-300), var(--ambar-500));
+}
+
 .tarjeta {
     padding: 28px 30px;
 }
@@ -583,6 +669,28 @@ input:focus-visible {
     padding: 0 6px;
 }
 
+.tabla-scroll {
+    max-height: 470px;
+    overflow: auto;
+    border: 1px solid #edf3f1;
+    border-radius: 12px;
+}
+
+.tabla-scroll table {
+    min-width: 620px;
+}
+
+.tabla-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--blanco);
+}
+
+tbody tr.sin-precio td {
+    color: var(--texto-suave);
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
@@ -640,7 +748,7 @@ td .badge.demo {
 
 .pasos {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 18px;
 }
 

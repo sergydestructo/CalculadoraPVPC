@@ -6,6 +6,10 @@ spring:
     name: calculadora-pvpc
   config:
     import: optional:file:.env[.properties]
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: jdbc:sqlite:${PVPC_DB_PATH:pvpc.db}
     driver-class-name: org.sqlite.JDBC
